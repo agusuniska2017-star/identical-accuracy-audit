@@ -1,0 +1,13 @@
+{
+  "name": "BRFSS 2024",
+  "csv": "data/brfss_2024_100k.csv",
+  "target": "COPD",
+  "positive": "Ya",
+  "features": ["Usia65plus", "Wanita", "Merokok100", "Bekerja", "Menikah", "Olahraga", "Asuransi", "Penyerta"],
+  "one_values": {"Usia65plus": "Ya", "Wanita": "Ya", "Merokok100": "Ya", "Bekerja": "Ya",
+                 "Menikah": "Ya", "Olahraga": "Ya", "Asuransi": "Ya", "Penyerta": "Ya"},
+  "labels": {"Usia65plus": "Age >= 65", "Wanita": "Female", "Merokok100": "Smoking (>= 100 cigarettes)",
+             "Bekerja": "Employment", "Menikah": "Married or partnered", "Olahraga": "Exercise",
+             "Asuransi": "Coverage", "Penyerta": "Comorbidity"},
+  "provenance_documented": true
+}
