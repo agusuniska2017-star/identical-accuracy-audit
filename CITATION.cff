@@ -1,0 +1,12 @@
+cff-version: 1.2.0
+message: "If you use this code, please cite the article."
+title: "Identical Accuracy Is Not Evidence: audit code"
+authors:
+  - family-names: Rahman
+    given-names: Auliya
+    affiliation: "Universitas Islam Kalimantan MAB"
+  - family-names: Setiawan
+    given-names: Agus
+    affiliation: "Universitas Islam Kalimantan MAB"
+license: MIT
+repository-code: "https://github.com/<akun-anda>/identical-accuracy-audit"

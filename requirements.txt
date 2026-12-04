@@ -1,0 +1,9 @@
+# Versions used for the revised manuscript are written to results/*/run_info.json.
+numpy>=1.26
+pandas>=2.2
+scikit-learn>=1.6
+xgboost>=2.0
+scipy>=1.11
+matplotlib>=3.8
+pyarrow>=14        # only for prepare_brfss.py (Parquet)
+# tensorflow>=2.16 # only if you run with --dnn keras
