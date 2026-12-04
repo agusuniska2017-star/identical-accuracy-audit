@@ -3,8 +3,8 @@ run_audit.py - runs the complete five-part protocol on ONE dataset and writes
 every table and figure used in the revised manuscript.
 
 Example (Google Colab):
-  python run_audit.py --config configs/kaggle.json --out results/kaggle
-  python run_audit.py --config configs/brfss.json  --out results/brfss
+  python run_audit.py --config kaggle.json --out results/kaggle
+  python run_audit.py --config brfss.json  --out results/brfss
 
 Long steps (held-out evaluation for each seed) are cached in <out>/cache, so a
 disconnected Colab session can be resumed by running the same command again.

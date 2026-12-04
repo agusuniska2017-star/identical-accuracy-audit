@@ -29,26 +29,39 @@ available with `--dnn keras`; whichever is chosen is then used everywhere.
 
 ```bash
 pip install -r requirements.txt
-# 1. data (see data/README.md)
+# 1. data
 python prepare_brfss.py --out data/brfss_2024_100k.csv
-#    + download the Kaggle CSV to data/dataset_paru_paru.csv
+#    + download the Kaggle CSV to data/dataset_paru_paru.csv (see "Data" below)
 # 2. main analyses
-python run_audit.py --config configs/kaggle.json --out results/kaggle --seeds 10 --boot 2000
-python run_audit.py --config configs/brfss.json  --out results/brfss  --seeds 10 --boot 2000
+python run_audit.py --config kaggle.json --out results/kaggle --seeds 10 --boot 2000
+python run_audit.py --config brfss.json  --out results/brfss  --seeds 10 --boot 2000
 # 3. simulation
 python simulate.py --out results/simulation --reps 3 --n 6000
 # 4. manuscript figures
 python make_paper_figures.py --kaggle results/kaggle --brfss results/brfss --out results/paper_figures
 ```
 
-The `results/` folder already contains the outputs used in the revised manuscript
-(run on Google Colab, CPU only, December 2026; see `results/*/run_info.json`).
+`results.zip` contains the outputs used in the revised manuscript (run on Google Colab,
+CPU only, December 2026); `unzip results.zip` restores the `results/` folder
+(see `results/*/run_info.json`). The four `figure*.png` files are Figures 2-5 of the article.
 
-Or open `notebooks/run_on_colab.ipynb` in Google Colab and run all cells.
+Or open `run_on_colab.ipynb` in Google Colab and run all cells.
 
 Approximate run times on a CPU-only Colab instance: Kaggle about 10 min, BRFSS about
 15-20 min (10 seeds), simulation about 60 min (results are already included in results/simulation). Long steps are cached in
 `results/*/cache`, so an interrupted run resumes where it stopped.
+
+## Data
+
+Neither dataset is redistributed here.
+
+* **Kaggle**: download "Dataset Predic Terkena Penyakit Paru-Paru" (andot03bsrc, 2022) from
+  https://www.kaggle.com/datasets/andot03bsrc/dataset-predic-terkena-penyakit-paruparu
+  and save it as `data/dataset_paru_paru.csv`.
+* **BRFSS 2024**: created by `python prepare_brfss.py --out data/brfss_2024_100k.csv`
+  (public CDC data, read from the Parquet mirror `hesscl/quackrfss` on Hugging Face).
+
+Configuration files: `kaggle.json`, `brfss.json`.
 
 ## Definitions worth knowing
 
