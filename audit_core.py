@@ -523,17 +523,19 @@ DEFAULT_GATES = {
     "G2_min_coverage_pct": 25.0,   # revised after the simulation (Youden-optimal)
     "G2_max_deterministic_rows_pct": 50.0,
     "G3_min_auc_gain": 0.01,
-    "G4_max_relative_tvd": 0.10,
+    "G4_max_relative_tvd": 0.15,        # G4a; calibrated against conditional attribution error
     "G4_min_spearman": 0.90,
-    "G4b_max_off_support_mass": 0.30,   # Youden-optimal value in the simulation
+    "G4b_max_relative_tvd_interventional": 0.30,  # calibrated against interventional attribution error
 }
 
 
 def evaluate_gates(aud, heldout_auc, agree_cond, agree_int, off_support_mass, provenance_documented,
                    thr=DEFAULT_GATES):
-    """G4b uses the off-support mass, not the estimator gap: the gap also reflects ordinary
-    correlation between features (on BRFSS it is ~0.24 even for the lookup rule), whereas the
-    off-support mass isolates reliance on combinations that never occur in the data."""
+    """G4a and G4b are calibrated in the simulation against attribution error relative to the
+    true risk function (mean relative TVD to the truth > 0.20). G4a gates between-model agreement
+    under the conditional estimator, G4b under the interventional estimator. The off-support mass
+    is reported (not gated) as the diagnosis of whether a G4b failure stems from extrapolation;
+    the estimator gap is reported, not gated (on BRFSS it is ~0.24 even for the lookup rule)."""
     g = {}
     g["G1_provenance"] = "Met" if provenance_documented else "Not met"
     ok2 = aud["coverage_pct"] >= thr["G2_min_coverage_pct"] and \
@@ -547,9 +549,11 @@ def evaluate_gates(aud, heldout_auc, agree_cond, agree_int, off_support_mass, pr
     ok4 = (between.relative_tvd.max() <= thr["G4_max_relative_tvd"]) and \
           (between.spearman_rho.min() >= thr["G4_min_spearman"]) and \
           (between.direction_sign_agreement.min() == 1.0)
-    ok4b = off_support_mass <= thr["G4b_max_off_support_mass"]
+    between_int = agree_int[agree_int.pair.str.count("Lookup") == 0]
+    ok4b = between_int.relative_tvd.max() <= thr["G4b_max_relative_tvd_interventional"]
     g["G4a_explanation_consistency_on_support"] = "Pass" if ok4 else "Fail"
-    g["G4b_reliance_on_extrapolation"] = "Pass" if ok4b else "Fail"
+    g["G4b_interventional_consistency"] = "Pass" if ok4b else "Fail"
+    g["G4b_off_support_mass_reported"] = off_support_mass
     return g
 
 

@@ -88,7 +88,11 @@ Code: MIT (see `LICENSE`). Please cite the article (see `CITATION.cff`).
 
 `audit_core.DEFAULT_GATES` holds the provisional thresholds of Table 10. The G2 coverage
 threshold is 25%, the Youden-optimal value found in the simulation (it was 10% in the first
-submission). G4 is split into G4a (agreement between model families under the conditional
-estimator, relative TVD <= 0.10) and G4b (off-support mass of the interventional estimator
-<= 0.30, the Youden-optimal value in the simulation). The estimator gap is reported but not
-gated, because it also reflects ordinary correlation between features.
+submission). G4 is split into G4a and G4b, both calibrated in the simulation against
+attribution error relative to the true risk function (mean relative TVD between the models'
+attributions and those of the true function > 0.20; 0.10 and 0.30 as sensitivity analyses):
+G4a requires agreement between model families under the conditional estimator (relative TVD
+<= 0.15) and G4b agreement under the interventional estimator (relative TVD <= 0.30). The
+off-support mass (whether a G4b failure stems from extrapolation) and the estimator gap are
+reported but not gated. See `results/simulation/simulation_calibration.csv` and
+`results/simulation/simulation_epsilon_sensitivity.csv` (second review round, December 2026).

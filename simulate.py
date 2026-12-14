@@ -1,5 +1,6 @@
 """
-simulate.py - simulation study requested by the reviewer (comment 2).
+simulate.py - simulation study requested by the reviewer (comment 2); G4 thresholds
+re-calibrated against attribution error relative to the ground truth (second review round).
 
 Question: do the audit quantities used by the gates (coverage, share of rows in
 deterministic combinations, between-model attribution disagreement) track real
@@ -41,6 +42,8 @@ U_GRID = [8, 16, 32, 64, 128, 256, 512]
 S_GRID = [0.5, 1.5, 5.0, np.inf]
 MECH = ["additive", "arbitrary"]
 K = 9
+EPS = 0.20            # tolerance for attribution error relative to the truth (0.10, 0.30 as sensitivity)
+EPS_SENS = [0.10, 0.20, 0.30]
 
 
 def make_data(U, mech, s, rep, n):
@@ -181,7 +184,11 @@ def summarise(df, out):
     df["signal_label"] = df.signal.map(lambda s: "deterministic" if np.isinf(s) else f"s={s:g}")
     # Problem definitions (fixed a priori, documented in the paper)
     df["problem_generalisation"] = (df.heldout_auc_spread >= 0.05).astype(int)
-    df["problem_explanation"] = (df.max_rtvd_between_models_interventional > 0.10).astype(int)
+    # Explanation problems are judged against the ground truth (true risk function):
+    # attribution error = mean relative TVD of RF, XGBoost and DNN to the truth, same estimator.
+    df["problem_explanation_conditional"] = (df.mean_rtvd_to_truth_conditional > EPS).astype(int)
+    df["problem_explanation_interventional"] = (df.mean_rtvd_to_truth_interventional > EPS).astype(int)
+    df["problem_explanation"] = df.problem_explanation_interventional
     df["any_problem"] = ((df.problem_generalisation + df.problem_explanation) > 0).astype(int)
     df.to_csv(f"{out}/simulation_runs_labelled.csv", index=False)
 
@@ -204,15 +211,37 @@ def summarise(df, out):
     rows = []
     tests = [("coverage_pct", False, "problem_generalisation", 10.0),
              ("rows_in_deterministic_pct", True, "problem_generalisation", 50.0),
-             ("coverage_pct", False, "problem_explanation", 10.0),
-             ("off_support_mass", True, "problem_explanation", None),
-             ("max_estimator_gap", True, "problem_explanation", 0.10),
-             ("coverage_pct", False, "any_problem", 10.0)]
+             ("max_rtvd_between_models_conditional", True, "problem_explanation_conditional", 0.10),
+             ("max_rtvd_between_models_interventional", True, "problem_explanation_interventional", None),
+             ("off_support_mass", True, "problem_explanation_interventional", 0.30),
+             ("max_estimator_gap", True, "problem_explanation_interventional", None),
+             ("coverage_pct", False, "problem_explanation_interventional", 10.0)]
+    rng = np.random.default_rng(2026)
     for score, hi, target, paper_thr in tests:
         y = youden(df[score], df[target], hi)
-        r = {"quantity": score, "problem": target, "prevalence_of_problem": df[target].mean(),
+        r = {"quantity": score, "problem": target, "epsilon": EPS, "prevalence_of_problem": df[target].mean(),
              "auc": y["auc"], "youden_threshold": y["threshold"],
              "youden_sensitivity": y["sensitivity"], "youden_specificity": y["specificity"]}
+        # 2,000-resample bootstrap of AUC and Youden threshold
+        s_, l_ = df[score].values, df[target].values
+        ba, bt = [], []
+        for _ in range(2000):
+            i = rng.integers(len(s_), size=len(s_))
+            if l_[i].min() == l_[i].max():
+                continue
+            yy = youden(s_[i], l_[i], hi)
+            ba.append(yy["auc"]); bt.append(yy["threshold"])
+        r.update({"auc_ci_low": np.percentile(ba, 2.5), "auc_ci_high": np.percentile(ba, 97.5),
+                  "thr_ci_low": np.percentile(bt, 2.5), "thr_ci_high": np.percentile(bt, 97.5)})
+        # leave-one-replicate-out: threshold fitted on two replicates, assessed on the third
+        pred = np.zeros(len(df), bool); thrs = []
+        for rep in sorted(df.rep.unique()):
+            tr = (df.rep != rep).values
+            t_ = youden(s_[tr], l_[tr], hi)["threshold"]; thrs.append(t_)
+            pred[~tr] = (s_[~tr] >= t_) if hi else (s_[~tr] <= t_)
+        r.update({"loro_thresholds": ";".join(f"{v:.3f}" for v in thrs),
+                  "loro_sensitivity": (pred & (l_ == 1)).sum() / max((l_ == 1).sum(), 1),
+                  "loro_specificity": (~pred & (l_ == 0)).sum() / max((l_ == 0).sum(), 1)})
         if paper_thr is not None:
             p = at_threshold(df[score], df[target], paper_thr, hi)
             r.update({"paper_threshold": paper_thr, "paper_sensitivity": p["sensitivity"],
@@ -220,6 +249,16 @@ def summarise(df, out):
         rows.append(r)
     cal = pd.DataFrame(rows)
     cal.to_csv(f"{out}/simulation_calibration.csv", index=False)
+
+    # Sensitivity of the G4 thresholds to the tolerance epsilon
+    sens = []
+    for eps in EPS_SENS:
+        for score, truth in [("max_rtvd_between_models_conditional", "mean_rtvd_to_truth_conditional"),
+                             ("max_rtvd_between_models_interventional", "mean_rtvd_to_truth_interventional"),
+                             ("off_support_mass", "mean_rtvd_to_truth_interventional")]:
+            y = youden(df[score], (df[truth] > eps).astype(int), True)
+            sens.append({"epsilon": eps, "quantity": score, "truth": truth, **y})
+    pd.DataFrame(sens).to_csv(f"{out}/simulation_epsilon_sensitivity.csv", index=False)
 
     # Correlations between gate quantities and ground-truth explanation error
     cor = df[["coverage_pct", "rows_in_deterministic_pct", "off_support_mass", "max_estimator_gap",
@@ -238,7 +277,11 @@ def summarise(df, out):
         rtvd_between_conditional_median=("max_rtvd_between_models_conditional", "median"),
         estimator_gap_median=("max_estimator_gap", "median"),
         rtvd_to_truth_interventional_median=("mean_rtvd_to_truth_interventional", "median"),
-        rtvd_to_truth_conditional_median=("mean_rtvd_to_truth_conditional", "median"))
+        rtvd_to_truth_conditional_median=("mean_rtvd_to_truth_conditional", "median"),
+        share_error_conditional=("problem_explanation_conditional", "mean"),
+        share_error_interventional=("problem_explanation_interventional", "mean"),
+        share_fail_G4a=("max_rtvd_between_models_conditional", lambda v: (v > 0.15).mean()),
+        share_fail_G4b=("max_rtvd_between_models_interventional", lambda v: (v > 0.30).mean()))
     bt.to_csv(f"{out}/simulation_by_coverage.csv")
     print(bt.round(3).to_string())
     print(cell.round(3).to_string(index=False))
@@ -254,7 +297,7 @@ def figures(df, cell, out):
     plt.rcParams.update({"font.size": 8, "axes.spines.top": False, "axes.spines.right": False})
     cols = {"s=0.5": "#56B4E9", "s=1.5": "#009E73", "s=5": "#E69F00", "deterministic": "#D55E00"}
     mk = {"additive": "o", "arbitrary": "^"}
-    fig, axes = plt.subplots(3, 1, figsize=(3.4, 6.4), dpi=300, sharex=True)
+    fig, axes = plt.subplots(3, 1, figsize=(3.4, 4.75), dpi=300, sharex=True)
     panels = [("heldout_auc_spread", "(a) Held-out AUC\nspread"),
               ("max_rtvd_between_models_interventional", "(b) Between-model\nrTVD, interventional"),
               ("max_rtvd_between_models_conditional", "(c) Between-model\nrTVD, conditional")]
@@ -272,11 +315,13 @@ def figures(df, cell, out):
         ax.xaxis.set_minor_locator(NullLocator())
         ax.set(ylabel=lab)
     axes[-1].set_xlabel("Coverage $U/\\min(2^k, N)$ (%), log scale")
-    axes[1].axhline(0.10, color="#777777", lw=0.7, ls=":")
-    axes[2].axhline(0.10, color="#777777", lw=0.7, ls=":")
+    axes[1].axhline(0.10, color="#777777", lw=0.7, ls=":")   # original threshold
+    axes[1].axhline(0.30, color="#777777", lw=0.7, ls="--")  # revised G4b
+    axes[2].axhline(0.10, color="#777777", lw=0.7, ls=":")   # original G4a
+    axes[2].axhline(0.15, color="#777777", lw=0.7, ls="--")  # revised G4a
     axes[0].axhline(0.05, color="#777777", lw=0.7, ls=":")
     h, l = axes[0].get_legend_handles_labels()
-    fig.legend(h, l, loc="lower center", ncol=2, fontsize=6, frameon=False, bbox_to_anchor=(0.5, -0.09))
+    fig.legend(h, l, loc="lower center", ncol=2, fontsize=6, frameon=False, bbox_to_anchor=(0.5, -0.13))
     fig.tight_layout()
     fig.savefig(f"{out}/fig_simulation.png", bbox_inches="tight")
     plt.close(fig)
